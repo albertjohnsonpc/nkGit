@@ -39,6 +39,12 @@ git --version
 
 ## Installation
 
+### Easy Install (Windows)
+
+Run `install.bat`
+
+### Manual
+
 1. Copy the entire `nkGit` folder into your `.nuke` directory:
 
    * **Windows:** `C:\Users\<you>\.nuke`
