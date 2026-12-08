@@ -6,8 +6,9 @@ sudden power loss and script corruption.
 
 * Commits the .nk file on every save (Ctrl+S / File > Save).
 * Optional timed auto-save + commit (default every 10 minutes).
-* Safe restore: old versions are written to a sibling recovery folder,
-  the working script is never overwritten.
+* Safe restore: old versions are written to a recovery folder inside the
+  script folder, the working script is never overwritten.
+* Recover deleted scripts (comp_v01.nk, prep_v01.nk, ...) from Git history.
 * All Git work runs on a background thread, so Nuke's UI never waits on Git.
 
 Targets Nuke 13+ (Python 3, PySide2 or PySide6).
@@ -436,6 +437,67 @@ def restore_commit(path, commit_hash):
     return target
 
 
+def _is_script_name(name):
+    return bool(name) and name == os.path.basename(name) and name.lower().endswith(SCRIPT_EXTENSIONS)
+
+
+def find_deleted_scripts(script_dir):
+    """
+    Scripts in `script_dir` that Git has a history for but that no longer exist on disk
+    (deleted in Explorer/Finder, or deleted and committed). Newest first.
+    Each entry: name, hash, short, when (epoch), subject of the last commit that had it.
+    """
+    if _find_repo(script_dir) is None:
+        return []
+    cfg = ["-c", "core.quotepath=off"]
+    names = set()
+    # 1) tracked files that are missing from disk (the usual "I deleted it" case)
+    rc, out, _ = _run_git(["ls-files", "--deleted", "--", "."], script_dir, cfg=cfg)
+    if rc == 0:
+        names.update(out.splitlines())
+    # 2) files whose deletion was committed (e.g. by `git add -A` / other tools)
+    rc, out, _ = _run_git(["log", "--diff-filter=D", "--name-only", "--relative",
+                           "--format=", "--", "."], script_dir, cfg=cfg)
+    if rc == 0:
+        names.update(line for line in out.splitlines() if line.strip())
+
+    found = []
+    for name in sorted(names):
+        if not _is_script_name(name) or os.path.exists(os.path.join(script_dir, name)):
+            continue
+        # newest commit in which the file was added/modified = its last real version
+        rc, out, _ = _run_git(["log", "--diff-filter=ACMRT", "--format=%H%x1f%h%x1f%ct%x1f%s",
+                               "--", name], script_dir, cfg=cfg)
+        lines = out.splitlines() if rc == 0 else []
+        parts = lines[0].split("\x1f") if lines else []
+        if len(parts) == 4:
+            found.append({"name": name, "hash": parts[0], "short": parts[1],
+                          "when": int(parts[2]), "subject": parts[3]})
+    found.sort(key=lambda e: e["when"], reverse=True)
+    return found
+
+
+def restore_deleted_script(script_dir, name, commit_hash):
+    """Bring a deleted script back under its original name. Never overwrites a file."""
+    if not re.fullmatch(r"[0-9a-f]{7,40}", commit_hash or "") or not _is_script_name(name):
+        raise GuardError("Invalid script or commit.")
+    target = os.path.join(script_dir, name)
+    if os.path.exists(target):
+        raise GuardError("{} already exists - nkGit never overwrites existing scripts.".format(name))
+    rc, data, err = _run_git(["show", "{}:./{}".format(commit_hash, name)],
+                             script_dir, binary=True)
+    if rc != 0:
+        raise GitError(_explain(err, "Could not read that version from Git."))
+    try:
+        with open(target, "xb") as fh:      # "x": fail instead of overwrite
+            fh.write(data)
+    except FileExistsError:
+        raise GuardError("{} already exists - nkGit never overwrites existing scripts.".format(name))
+    except OSError as exc:
+        raise GuardError("Could not write {}: {}".format(name, exc))
+    return target
+
+
 # --------------------------------------------------------------------------
 # Background scheduling
 # --------------------------------------------------------------------------
@@ -621,6 +683,7 @@ def build_menu():
     menu.addCommand(status_summary(), show_status)
     menu.addSeparator()
     menu.addCommand("Commit History...", show_history)
+    menu.addCommand("Recover Deleted Scripts...", show_recover)
     menu.addCommand("Force Commit Now", force_commit)
     menu.addSeparator()
     menu.addCommand("Auto-Commit Settings...", show_settings)
@@ -683,6 +746,28 @@ def show_history():
     _history_dlg = HistoryDialog(path, _main_window())
     _history_dlg.setAttribute(QtCore.Qt.WA_DeleteOnClose)
     _history_dlg.show()
+
+
+_recover_dlg = None
+
+
+def show_recover():
+    global _recover_dlg
+    if QtWidgets is None:
+        nuke.message("Qt is not available in this session.")
+        return
+    path = _current_script_path()
+    folder = os.path.dirname(path) if path else None
+    if folder and os.path.basename(folder) == RECOVERY_DIR_NAME:
+        folder = os.path.dirname(folder)
+    try:
+        if _recover_dlg is not None:
+            _recover_dlg.close()
+    except RuntimeError:
+        pass
+    _recover_dlg = RecoverDialog(folder, _main_window())
+    _recover_dlg.setAttribute(QtCore.Qt.WA_DeleteOnClose)
+    _recover_dlg.show()
 
 
 def open_in_nuke(path):
@@ -907,3 +992,134 @@ if QtWidgets is not None:
             elif clicked == folder_btn:
                 QtGui.QDesktopServices.openUrl(
                     QtCore.QUrl.fromLocalFile(os.path.dirname(recovered)))
+
+    class RecoverDialog(QtWidgets.QDialog):
+        """Lists scripts that are gone from disk but still in Git, and restores them."""
+
+        def __init__(self, folder, parent=None):
+            super().__init__(parent)
+            self._folder = os.path.abspath(folder) if folder else ""
+            self._call = None
+            self.setWindowTitle("Recover Deleted Scripts")
+            self.resize(700, 400)
+
+            self._folder_edit = QtWidgets.QLineEdit(self._folder)
+            self._folder_edit.setReadOnly(True)
+            browse_btn = QtWidgets.QPushButton("Browse...")
+            browse_btn.clicked.connect(self._browse)
+            folder_row = QtWidgets.QHBoxLayout()
+            folder_row.addWidget(QtWidgets.QLabel("Script folder:"))
+            folder_row.addWidget(self._folder_edit, 1)
+            folder_row.addWidget(browse_btn)
+
+            self._info = QtWidgets.QLabel("")
+            self._table = QtWidgets.QTableWidget(0, 3)
+            self._table.setHorizontalHeaderLabels(["Script", "Last saved version", "Commit"])
+            self._table.setSelectionBehavior(QtWidgets.QAbstractItemView.SelectRows)
+            self._table.setSelectionMode(QtWidgets.QAbstractItemView.SingleSelection)
+            self._table.setEditTriggers(QtWidgets.QAbstractItemView.NoEditTriggers)
+            self._table.verticalHeader().setVisible(False)
+            self._table.horizontalHeader().setSectionResizeMode(0, QtWidgets.QHeaderView.Stretch)
+            self._table.itemSelectionChanged.connect(self._update_buttons)
+            self._table.itemDoubleClicked.connect(lambda *_: self._restore())
+
+            note = QtWidgets.QLabel(
+                "Restores the last saved version of the script under its original name, in the "
+                "folder above. An existing file is never overwritten. Only versions that were "
+                "saved while nkGit was active can be recovered.")
+            note.setWordWrap(True)
+
+            self._restore_btn = QtWidgets.QPushButton("Restore to Script Folder")
+            self._restore_btn.setEnabled(False)
+            self._restore_btn.clicked.connect(self._restore)
+            refresh_btn = QtWidgets.QPushButton("Refresh")
+            refresh_btn.clicked.connect(self._load)
+            close_btn = QtWidgets.QPushButton("Close")
+            close_btn.clicked.connect(self.close)
+            buttons = QtWidgets.QHBoxLayout()
+            buttons.addWidget(self._restore_btn)
+            buttons.addStretch(1)
+            buttons.addWidget(refresh_btn)
+            buttons.addWidget(close_btn)
+
+            layout = QtWidgets.QVBoxLayout(self)
+            layout.addLayout(folder_row)
+            layout.addWidget(self._info)
+            layout.addWidget(self._table)
+            layout.addWidget(note)
+            layout.addLayout(buttons)
+            self._load()
+
+        def _browse(self):
+            start = self._folder or os.path.expanduser("~")
+            chosen = QtWidgets.QFileDialog.getExistingDirectory(self, "Choose script folder", start)
+            if chosen:
+                self._folder = os.path.abspath(chosen)
+                self._folder_edit.setText(self._folder)
+                self._load()
+
+        def _load(self):
+            self._table.setRowCount(0)
+            if not self._folder:
+                self._info.setText("Choose the folder your scripts live in.")
+                return
+            self._info.setText("Searching Git history...")
+            folder = self._folder
+            self._call = _Async(lambda: find_deleted_scripts(folder))
+            self._call.done.connect(self._loaded)
+            self._call.start()
+
+        def _loaded(self, found, error):
+            self._table.setRowCount(0)
+            if error is not None:
+                self._info.setText("Could not search history: {}".format(error))
+                return
+            if not found:
+                self._info.setText("No deleted scripts found in this folder.")
+                return
+            self._info.setText("{} deleted script(s) can be recovered.".format(len(found)))
+            self._table.setRowCount(len(found))
+            for row, entry in enumerate(found):
+                saved = datetime.fromtimestamp(entry["when"]).strftime("%Y-%m-%d %H:%M:%S")
+                for col, value in enumerate([entry["name"], saved, entry["short"]]):
+                    item = QtWidgets.QTableWidgetItem(value)
+                    item.setData(QtCore.Qt.UserRole, entry["hash"])
+                    self._table.setItem(row, col, item)
+            self._table.resizeColumnToContents(1)
+            self._table.selectRow(0)
+
+        def _update_buttons(self):
+            self._restore_btn.setEnabled(self._table.currentRow() >= 0)
+
+        def _restore(self):
+            row = self._table.currentRow()
+            if row < 0:
+                return
+            name = self._table.item(row, 0).text()
+            commit = self._table.item(row, 0).data(QtCore.Qt.UserRole)
+            folder = self._folder
+            self._restore_btn.setEnabled(False)
+            self._call = _Async(lambda: restore_deleted_script(folder, name, commit))
+            self._call.done.connect(self._restored)
+            self._call.start()
+
+        def _restored(self, restored, error):
+            self._update_buttons()
+            if error is not None:
+                QtWidgets.QMessageBox.warning(self, "nkGit", "Restore failed:\n{}".format(error))
+                self._load()
+                return
+            box = QtWidgets.QMessageBox(self)
+            box.setIcon(QtWidgets.QMessageBox.Information)
+            box.setWindowTitle("Script Restored")
+            box.setText("Restored:")
+            box.setInformativeText(restored)
+            open_btn = box.addButton("Open in Nuke", QtWidgets.QMessageBox.AcceptRole)
+            box.addButton("Close", QtWidgets.QMessageBox.RejectRole)
+            _exec(box)
+            self._load()
+            if box.clickedButton() == open_btn:
+                try:
+                    open_in_nuke(restored)
+                except Exception as exc:
+                    QtWidgets.QMessageBox.warning(self, "nkGit", "Could not open it:\n{}".format(exc))
