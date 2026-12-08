@@ -33,7 +33,7 @@ git --version
 
 ### Easy Install (Windows)
 
-Run `install.bat` from the `nkGit` folder, then restart Nuke.
+Run `install.bat`, then restart Nuke.
 
 ### Manual
 
