@@ -1,133 +1,251 @@
+<div align="center">
+
 # nkGit
 
-**Automatic Git version tracking and recovery for Foundry Nuke `.nk` scripts.**
+**Automatic Git version tracking for Nuke scripts.**
+Protect your comp against power loss, crashes and corrupted `.nk` files, with no Git knowledge required.
 
-Sudden power outages or unexpected crashes during saving can corrupt `.nk` scripts, leaving them blank or throwing syntax errors with no way to recover your node graph. **nkGit** protects your work by automatically initializing a local Git repository alongside your script, recording non-blocking snapshots on every manual save and on a customizable timer, and letting you safely restore earlier versions or recover deleted scripts without overwriting your active project.
+![Version](https://img.shields.io/badge/version-v1.0.0-blue)
+![Nuke](https://img.shields.io/badge/Nuke-13%2B-yellow)
+![Python](https://img.shields.io/badge/Python-3-blue)
+![Git](https://img.shields.io/badge/requires-Git-orange)
+![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
+![License](https://img.shields.io/badge/license-MIT-green)
 
-> [!WARNING]
-> The code for **nkGit** was generated using Claude. Please review and test it thoroughly in a non-production environment before relying on it for critical client or studio work.
+</div>
+
+---
+
+## Overview
+
+`.nk` files are plain-text scripts, which makes them a perfect fit for Git. **nkGit** adds a single compact menu to Nuke and quietly builds a full version history of every script you work on:
+
+- every save becomes a commit,
+- an optional timer saves and commits for you while you work,
+- any earlier version can be pulled back safely,
+- a script you accidentally deleted can be brought back from history.
+
+Artists never need to open a terminal. Everything happens from one **nkGit** menu.
 
 ## Features
 
-* **Zero-Setup Git Initialization:** Automatically initializes a Git repository (`git init`) in your script's directory (or reuses an existing parent repository) the first time you save a `.nk` file, creating a `.gitignore` configured to ignore temporary and recovery files.
-* **Commit on Manual Save:** Every `Ctrl+S` / `Cmd+S` (`File > Save`) stages and commits your `.nk` file in the background with a timestamped message (`YYYY-MM-DD HH:MM:SS`).
-* **Customizable Interval Auto-Commits:** Automatically saves and commits your script every **10 minutes** by default (configurable from `1–240` minutes or toggleable off from the menu).
-* **Smart Change Detection:** Skips creating empty commits if nothing in your `.nk` script has changed since the last snapshot.
-* **Non-Blocking & Studio-Safe:** Commits run on a background thread after Nuke finishes writing the file, skip hooks/signing so they never hang the UI, and pause automatically while Nuke is rendering.
-* **Clutter-Free Artist UI:** Adds a single **nkGit** menu in Nuke with a live tracking status indicator, commit history browser, deleted script recovery, and auto-commit settings.
-* **Non-Destructive Recovery:** Restores earlier commits into a dedicated `Recovered_NK_Versions` folder inside your script directory so your active working file is never overwritten.
-* **Deleted Script Recovery:** Detects previously tracked `.nk` scripts that were deleted from disk and lets you restore their last saved version directly back into the script folder.
+| | |
+|---|---|
+| **Commit on every save** | Ctrl+S / Cmd+S / *File > Save* stages and commits the script with a timestamp message (`2026-12-08 14:32:10`). |
+| **Automatic Git setup** | If the script folder has no repository, nkGit runs `git init` and creates a sensible `.gitignore`. Existing repositories are reused. |
+| **Timed auto-commit** | Saves the script and commits on a configurable interval (default **10 min**, range 1–240, or off). Commits are tagged `[Auto]`. |
+| **No empty commits** | A commit is only created if the script actually changed. |
+| **Commit History** | A lightweight dialog listing date/time, type, message and short hash for every version of the current script. |
+| **Safe restore** | Restoring a version writes a *copy* into a `Recovered_NK_Versions` folder inside the script folder. Your working script is never overwritten. |
+| **Recover deleted scripts** | Lists scripts (`comp_v01.nk`, `prep_v01.nk`, ...) that are gone from disk but still in Git history, and restores the last saved version under its original name. |
+| **Force Commit Now** | One click to save and commit immediately. |
+| **Live status** | The menu shows whether the script is tracked, when the last commit happened, or if something is wrong (for example Git is missing). |
+| **Never blocks the UI** | All Git work runs on a background thread. |
+| **Multi-script folders** | Works with many scripts per folder (`comp_v01`, `comp_v02`, `prep_v01`, ...). Only the saved script is committed. |
+
+Supported script types: `.nk`, `.nknc` (Non-Commercial) and `.nkind` (Indie).
 
 ## Requirements
 
-* **Foundry Nuke 13+** (Python 3, PySide2 / PySide6)
-* **Git** installed and available on your system `PATH` (or configured via `git_path` in settings)
+- **Nuke 13 or newer** (Python 3, PySide2 or PySide6 — both are handled automatically)
+- **Git** installed and available on `PATH` ([git-scm.com](https://git-scm.com/downloads)), or its location set via `git_path` (see [Configuration](#configuration))
 
-To verify Git is installed, open a terminal or command prompt and run:
-
-```bash
-git --version
-```
+nkGit loads in GUI sessions only. Terminal / render sessions (`nuke -t`, farm jobs) are not affected.
 
 ## Installation
 
-### Easy Install (Windows)
+### Windows (installer)
 
-Run `install.bat`, then restart Nuke.
+1. Download and extract the release zip.
+2. Double-click **`install.bat`**.
+3. Restart Nuke.
 
-### Manual
+The installer:
+- copies the plugin to `%USERPROFILE%\.nuke\nkGit` (replacing an older copy),
+- backs up your existing `init.py` as `init.py.bak_<date>_<time>`,
+- adds `nuke.pluginAddPath('./nkGit')` to `init.py` (and `import nuke` if missing). Running it twice is safe.
 
-1. Copy the entire `nkGit` folder into your `.nuke` directory:
-   * **Windows:** `C:\Users\<you>\.nuke`
-   * **macOS / Linux:** `~/.nuke`
-2. Open (or create) `~/.nuke/init.py` and add these lines:
+### Manual (Windows / macOS / Linux)
+
+1. Copy the `nkGit` folder into your `.nuke` directory:
+
+   | OS | Location |
+   |---|---|
+   | Windows | `C:\Users\<you>\.nuke` |
+   | macOS / Linux | `~/.nuke` |
+
+2. Add this to `~/.nuke/init.py` (create the file if needed):
+
    ```python
    import nuke
    nuke.pluginAddPath('./nkGit')
    ```
-3. Restart Nuke. A **nkGit** menu will appear in the top menu bar.
 
-### Expected Directory Structure
+3. Restart Nuke. An **nkGit** menu appears in the menu bar.
 
-```text
+Resulting layout:
+
+```
 .nuke/
-├── init.py                  # Contains the pluginAddPath('./nkGit') line
+├── init.py                  <- contains the pluginAddPath line
 └── nkGit/
-    ├── init.py
-    ├── install.bat
-    ├── menu.py
-    ├── nkgit_core.py
+    ├── init.py              <- registers the save hook
+    ├── menu.py              <- builds the menu, starts the timer
+    ├── nkgit_core.py        <- the plugin
     └── README.md
 ```
 
-## Usage & How Script Recovery Works
+### Uninstall
 
-### 1. Automatic Tracking
+Delete the `nkGit` folder from `.nuke` and remove the `nuke.pluginAddPath('./nkGit')` line from `init.py`. Your version history stays in each script folder's `.git` directory.
 
-Open or create a Nuke script and save it (`File > Save`). **nkGit** immediately sets up Git tracking in the script's directory and creates your first commit.
+## Usage
 
-### 2. Menu Options (`nkGit`)
+Just work normally. The first time you save a script, nkGit sets everything up.
 
-* **Status Indicator:** Displays live tracking state (e.g., `Tracking – last commit HH:MM:SS`, unsaved state, or `Git not found`).
-* **Commit History…:** Opens a clean history window listing all saved timestamps, commit types (Manual vs. `[Auto]`), and commit hashes.
-* **Recover Deleted Scripts…:** Lists tracked `.nk` files that have been deleted from disk and allows restoring their last saved version back into the script folder.
-* **Auto-Commit Settings…:** Customize the timed auto-save/commit interval (`1–240` minutes, default `10`) or enable/disable timed commits.
-* **Commit Now:** Trigger an immediate snapshot outside of your regular save workflow.
+### The menu
 
-### 3. Restoring an Earlier Version
+```
+nkGit
+├── Status: Tracking - last commit 14:32:10
+├── ─────────────
+├── Commit History...
+├── Recover Deleted Scripts...
+├── Force Commit Now
+├── ─────────────
+├── Auto-Commit Settings...
+├── ─────────────
+└── About nkGit...
+```
 
-If a power outage corrupts your `.nk` file or you want to roll back an experimental comp change:
+**Status** – click for details: script path, Git version, repository location, last commit, auto-commit state, and the last error if any.
 
-1. Open Nuke and go to **nkGit ▸ Commit History…**.
-2. Select the timestamped commit you want to recover and click **Restore Selected Version…**.
-3. **nkGit** extracts that exact version of the `.nk` file into a `Recovered_NK_Versions` folder inside your script directory (automatically ignored by `.gitignore` and never tracked by nkGit):
-   ```text
-   shot010/                                  # Your script directory
-   ├── .git/
-   ├── .gitignore                            # Ignores Recovered_NK_Versions/
-   ├── comp_v001.nk                          # Your active working script (untouched)
-   └── Recovered_NK_Versions/                # Safe recovery folder created automatically
-       └── comp_v001_<hash>_<timestamp>.nk
-   ```
-4. Choose **Open in Nuke** when prompted (or open the file manually) to inspect your node graph, then save it over your main working script when ready.
+**Commit History...** – shows every version of the current script. Select one and press **Restore Selected Version...** to save a copy of it to
+`<script folder>/Recovered_NK_Versions/<script>_<hash>_<timestamp>.nk`.
+You can then open the copy straight from the dialog; if your current script has unsaved changes you are asked to save first.
 
-### 4. Recovering a Deleted Script
+**Recover Deleted Scripts...** – lists scripts that no longer exist on disk but are in Git history. Select one and press **Restore to Script Folder** to get the last saved version back under its original name. Existing files are never overwritten. Use **Browse...** to inspect a different folder.
 
-If a tracked `.nk` file is accidentally deleted from a folder:
+**Force Commit Now** – saves the script and commits immediately, and tells you the result.
 
-1. Go to **nkGit ▸ Recover Deleted Scripts…** (works from any open script in that folder, or click **Browse…** to pick the target directory).
-2. Select the deleted script from the list and click **Restore to Script Folder** to bring back its last saved version under its original filename.
+**Auto-Commit Settings...** – turn the timer on or off and set the interval in minutes.
 
-## Settings File (`~/.nuke/nkgit_settings.json`)
+**About nkGit...** – shows the plugin version (**v1.0.0**), a short description, and technical info: Nuke and Git versions, plugin folder, settings file, auto-commit state. **Copy Info** puts these details on the clipboard, handy for bug reports.
+
+### Commit message format
+
+| Source | Message |
+|---|---|
+| Manual save / Force Commit | `2026-12-08 14:32:10` |
+| Timed auto-commit | `[Auto] 2026-12-08 14:42:10` |
+
+## How it works
+
+```
+ Save (Ctrl+S)                         Timer (every N min)
+      │                                       │
+      ▼                                       ▼
+ onScriptSave callback  ◄──────  nuke.scriptSave() if modified
+      │   (fires BEFORE Nuke writes the file)
+      ▼
+ background thread spawned
+      │
+      ├─ waits for the main thread  (guarantees the save has finished)
+      ├─ waits until file size/mtime are stable
+      ├─ repo? ── no ──► git init + .gitignore
+      ├─ git add -- <script>
+      ├─ git diff --cached --quiet -- <script> ── unchanged ──► stop
+      └─ git commit -- <script>   (path-limited)
+      │
+      ▼
+ status cache updated → menu label refreshed on the main thread
+```
+
+Key points:
+
+1. **Commit after the save, not before.** Nuke's `onScriptSave` callback runs *before* the file is written. nkGit hands the work to a background thread, which first queues a tiny call onto Nuke's main thread with `nuke.executeInMainThreadWithResult`. That call can only run once the save has completed. A short size/mtime stability check then guards against slow network drives.
+2. **Path-limited commits.** nkGit stages and commits only the saved script (plus a newly generated `.gitignore`), so other staged changes in a shared repository are never swept in.
+3. **Duplicate protection.** `git diff --cached --quiet` skips the commit when nothing changed. Timed commits additionally compare file size and mtime to avoid touching Git at all when idle.
+4. **Safe restore.** Versions are read with `git show <hash>:./<script>` and written to a new file. The working script is never modified.
+5. **Deleted script discovery.** Candidates come from `git ls-files --deleted` (deleted on disk, never committed as deleted) and `git log --diff-filter=D` (deletion committed). For each, the newest commit that added or modified it is its last real version.
+6. **Never raises in callbacks.** Exceptions inside `onScriptSave` can abort a save, so every callback is wrapped; failures are logged and shown in the status.
+
+## Configuration
+
+Settings live in `~/.nuke/nkgit_settings.json` and are created when you change them in the dialog. Advanced options can be edited by hand:
+
+```json
+{
+  "auto_commit_enabled": true,
+  "interval_minutes": 10,
+  "repo_mode": "reuse",
+  "git_path": ""
+}
+```
 
 | Key | Default | Description |
-| :--- | :--- | :--- |
-| `auto_commit_enabled` | `true` | Enables or disables timed auto-save + commit. |
-| `interval_minutes` | `10` | Interval between automatic commits (`1–240` minutes). |
-| `repo_mode` | `"reuse"` | `"reuse"`: uses an existing parent repository if present, otherwise runs `git init` in the script folder. `"local"`: always initializes a separate repo inside the script folder. |
+|---|---|---|
+| `auto_commit_enabled` | `true` | Enable the timed save + commit. |
+| `interval_minutes` | `10` | Interval in minutes (1–240). |
+| `repo_mode` | `"reuse"` | `"reuse"`: use an existing repository if the script folder is already inside one, otherwise `git init` in the script folder. `"local"`: always keep a separate repository in the script folder. |
 | `git_path` | `""` | Full path to the `git` executable if it is not on Nuke's `PATH`. |
 
-## Behavior & Pipeline Notes
+Changes made from the **Auto-Commit Settings** dialog apply immediately. Restart Nuke after editing the file by hand.
 
-* **Isolated Commits:** Only the active `.nk` script itself (and a newly created `.gitignore`) is committed; other files or existing staged changes in the repository are never touched.
-* **Non-Blocking Execution:** Because `onScriptSave` fires *before* Nuke writes the file to disk, commits run on a background thread after the file write completes so the UI never freezes. Commits also pass `--no-verify --no-gpg-sign` so Git hooks or GPG prompts cannot block Nuke.
-* **Render-Safe:** Timed auto-commits are automatically skipped while Nuke is actively rendering or when the script has never been saved (preventing unexpected save dialogs).
-* **Per-Script History:** Each `.nk` file maintains its own history; using **Save As** to create a new script version starts tracking that new file cleanly. Scripts opened from inside a `Recovered_NK_Versions` folder are never tracked.
-* **macOS:** If Git is not installed, Apple's `git` shim may prompt you to install Xcode Command Line Tools.
-* **Network Drives:** If Git reports a *"dubious ownership"* warning on shared studio storage, run the following once in your terminal:
-  ```bash
-  git config --global --add safe.directory "*"
-  ```
+## Technical details
 
-## Verification Checklist
+| | |
+|---|---|
+| Language | Python 3 (no third-party dependencies) |
+| UI | PySide6 or PySide2, whichever Nuke provides |
+| Nuke API | `addOnScriptSave`, `addOnScriptLoad`, `scriptSave`, `executeInMainThreadWithResult`, `menu` |
+| Git calls | `subprocess` with a clean environment, no console window on Windows, 120 s timeout, stdin closed |
+| Threading | One background thread per commit; a lock serialises Git operations. Qt dialogs receive results through queued signals. |
+| Commit flags | `--no-verify --no-gpg-sign --quiet` so hooks or signing prompts can never block or hang a save |
+| Author identity | Uses your Git `user.name` / `user.email`; falls back to `nkGit` if unset |
+| `.gitignore` | Created only for repositories nkGit initialises: ignores `*.autosave`, `*.nk~`, temp/backup files, OS clutter and `Recovered_NK_Versions/` |
+| Recovered copies | Excluded from `git status` in existing repositories via a local rule in `.git/info/exclude` (the project's own `.gitignore` is untouched) |
+| Environment | `LD_LIBRARY_PATH` / `DYLD_*` are removed for Git calls, since Nuke's bundled libraries can break the system Git |
 
-1. **Git Init:** Save a new script (e.g., `~/test/shot010/comp_v001.nk`). Verify `.git` and `.gitignore` appear in the folder and the menu status shows `Tracking – last commit HH:MM:SS`.
-2. **Manual Save:** Modify a node and press `Ctrl+S` / `Cmd+S` → **nkGit ▸ Commit History…** shows a new timestamped commit. Save again without changes → no duplicate commit is created.
-3. **Interval Commit:** Set **Auto-Commit Settings…** to `1` minute, modify a node without saving, and wait ~1 minute → History shows an `[Auto] …` commit (also verifiable via `git -C <script folder> log --oneline`).
-4. **Restore Earlier Version:** Select an older commit → **Restore Selected Version…** → verify `<script folder>/Recovered_NK_Versions/comp_v001_<hash>_<timestamp>.nk` is created while your open script remains untouched.
-5. **Recover Deleted Script:** With `comp_v01.nk` and `prep_v01.nk` saved at least once, delete `prep_v01.nk` in Explorer/Finder → open **nkGit ▸ Recover Deleted Scripts…** (or use **Browse…** to select the folder) → click **Restore to Script Folder** to bring back the last saved version under the same name.
-6. **Missing Git Handling:** Set an invalid `"git_path"` in `~/.nuke/nkgit_settings.json` and save → verify a clear `Git not found` status/message is shown.
+## Limitations
+
+- Each script file has its own history. *Save As* to a new name (`comp_v02.nk`) starts a new history for that file.
+- Only versions that were saved while nkGit was running can be recovered. Unsaved work between two timer ticks is not captured, so keep the interval short if that matters to you.
+- Scripts opened from a `Recovered_NK_Versions` folder are deliberately not tracked.
+- Nuke's own autosave files are not committed.
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| Status says *Git not found* | Install Git, restart Nuke, or set `git_path` in the settings file. |
+| macOS offers to install Command Line Tools | Apple's `git` shim is being triggered. Install Git (for example from git-scm.com or Homebrew) and set `git_path` if needed. |
+| *"dubious ownership"* error (network drives) | Run once in a terminal: `git config --global --add safe.directory "*"` |
+| Status says *Not tracking - save the script first* | The script is untitled. Use *File > Save As*. |
+| Nothing is committed on save | Check **Status** for the last error. Also check that the folder is not named `Recovered_NK_Versions` and that your own `.gitignore` does not ignore `.nk` files. |
+| The menu label looks stale | The label refreshes on save and script load; open **Status** for live details. |
+
+Details are also printed to Nuke's Script Editor with the prefix `[nkGit]`.
+
+## Versioning
+
+The version is defined once, as `__version__` in `nkgit_core.py`, and is shown in the About dialog and the installer. To release a new version, update it there, in `install.bat` (`VERSION`), and in the version badge above.
+
+## Project structure
+
+```
+nkGit_installer/
+├── install.bat              Windows one-click installer
+└── nkGit/
+    ├── init.py              Registers save/load hooks (GUI sessions only)
+    ├── menu.py              Builds the menu, starts the auto-commit timer
+    └── nkgit_core.py        Git handling, history, restore, recovery, dialogs
+```
+
+## Contributing
+
+Issues and pull requests are welcome. When reporting a bug, please include your operating system and the text from **nkGit > About nkGit... > Copy Info** (plugin, Nuke and Git versions), plus the text from **nkGit > Status**.
 
 ## License
 
-MIT License — free for personal and studio pipeline use.
+Released under the [MIT License](LICENSE).

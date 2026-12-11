@@ -1,5 +1,5 @@
 """
-nkgit_core - nkGit for Nuke
+nkgit_core - nkGit v1.0.0 for Nuke
 ====================================
 Automatic Git version tracking for .nk scripts, to protect work against
 sudden power loss and script corruption.
@@ -35,6 +35,15 @@ except ImportError:
         QtCore = QtGui = QtWidgets = None
 
 __version__ = "1.0.0"
+AUTHOR = ""          # shown in the About dialog when set
+HOMEPAGE_URL = ""    # shown in the About dialog when set (e.g. your GitHub repo)
+LICENSE_NAME = "MIT"
+ABOUT_DESCRIPTION = (
+    "nkGit automatically tracks your Nuke scripts with Git, so a power cut or a corrupted "
+    "script never costs you your work.\n\n"
+    "Every save is committed, an optional timer saves and commits while you work, any earlier "
+    "version can be restored safely into a recovery folder, and scripts you deleted by "
+    "accident can be recovered from history.")
 
 MENU_NAME = "nkGit"
 SCRIPT_EXTENSIONS = (".nk", ".nknc", ".nkind")
@@ -687,6 +696,8 @@ def build_menu():
     menu.addCommand("Force Commit Now", force_commit)
     menu.addSeparator()
     menu.addCommand("Auto-Commit Settings...", show_settings)
+    menu.addSeparator()
+    menu.addCommand("About nkGit...", show_about)
 
 
 def show_status():
@@ -713,6 +724,30 @@ def force_commit():
         nuke.message("Could not save the script:\n{}".format(exc))
     finally:
         _next_kind = None
+
+
+def about_info(git_version=None):
+    """Plain-text technical info (shown in the About dialog and copyable for bug reports)."""
+    settings = load_settings()
+    lines = [
+        "nkGit v{}".format(__version__),
+        "Nuke: {}".format(getattr(nuke, "NUKE_VERSION_STRING", "unknown")),
+        "Git: {}".format(git_version or "not found"),
+        "Plugin folder: {}".format(os.path.dirname(os.path.abspath(__file__))),
+        "Settings file: {}".format(SETTINGS_PATH),
+        "Auto-commit: {}".format(
+            "every {} min".format(settings["interval_minutes"])
+            if settings["auto_commit_enabled"] else "off"),
+        "Repository mode: {}".format(settings["repo_mode"]),
+    ]
+    return "\n".join(lines)
+
+
+def show_about():
+    if QtWidgets is None:
+        nuke.message("{}\n\n{}".format(ABOUT_DESCRIPTION, about_info(_git_version())))
+        return
+    _exec(AboutDialog(_main_window()))
 
 
 def show_settings():
@@ -1123,3 +1158,65 @@ if QtWidgets is not None:
                     open_in_nuke(restored)
                 except Exception as exc:
                     QtWidgets.QMessageBox.warning(self, "nkGit", "Could not open it:\n{}".format(exc))
+
+    class AboutDialog(QtWidgets.QDialog):
+        def __init__(self, parent=None):
+            super().__init__(parent)
+            self._call = None
+            self.setWindowTitle("About nkGit")
+            self.setMinimumWidth(480)
+
+            title = QtWidgets.QLabel("<span style='font-size:22pt; font-weight:600;'>nkGit</span>")
+            version = QtWidgets.QLabel("Version v{}".format(__version__))
+            tagline = QtWidgets.QLabel("Git version tracking for Nuke scripts")
+            description = QtWidgets.QLabel(ABOUT_DESCRIPTION)
+            description.setWordWrap(True)
+
+            self._details = QtWidgets.QLabel(about_info("checking..."))
+            self._details.setTextInteractionFlags(QtCore.Qt.TextSelectableByMouse)
+            self._details.setWordWrap(True)
+            box = QtWidgets.QFrame()
+            box.setFrameShape(QtWidgets.QFrame.StyledPanel)
+            box_layout = QtWidgets.QVBoxLayout(box)
+            box_layout.addWidget(self._details)
+
+            extra = []
+            if AUTHOR:
+                extra.append("Author: {}".format(AUTHOR))
+            if HOMEPAGE_URL:
+                extra.append("<a href=\"{0}\">{0}</a>".format(HOMEPAGE_URL))
+            extra.append("License: {}".format(LICENSE_NAME))
+            footer = QtWidgets.QLabel("<br>".join(extra))
+            footer.setOpenExternalLinks(True)
+
+            copy_btn = QtWidgets.QPushButton("Copy Info")
+            copy_btn.setToolTip("Copy the details above to the clipboard (handy for bug reports)")
+            copy_btn.clicked.connect(self._copy)
+            close_btn = QtWidgets.QPushButton("Close")
+            close_btn.setDefault(True)
+            close_btn.clicked.connect(self.accept)
+            row = QtWidgets.QHBoxLayout()
+            row.addWidget(copy_btn)
+            row.addStretch(1)
+            row.addWidget(close_btn)
+
+            layout = QtWidgets.QVBoxLayout(self)
+            layout.addWidget(title)
+            layout.addWidget(version)
+            layout.addWidget(tagline)
+            layout.addSpacing(8)
+            layout.addWidget(description)
+            layout.addSpacing(8)
+            layout.addWidget(box)
+            layout.addWidget(footer)
+            layout.addLayout(row)
+
+            self._call = _Async(_git_version)
+            self._call.done.connect(self._git_ready)
+            self._call.start()
+
+        def _git_ready(self, version, error):
+            self._details.setText(about_info(None if error else version))
+
+        def _copy(self):
+            QtWidgets.QApplication.clipboard().setText(self._details.text())
