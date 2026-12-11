@@ -46,6 +46,8 @@ ABOUT_DESCRIPTION = (
     "accident can be recovered from history.")
 
 MENU_NAME = "nkGit"
+ASSETS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
+LOGO_PNG = os.path.join(ASSETS_DIR, "nkGit_logo.png")   # PNG: no QtSvg dependency in Nuke
 SCRIPT_EXTENSIONS = (".nk", ".nknc", ".nkind")
 RECOVERY_DIR_NAME = "Recovered_NK_Versions"
 SETTINGS_PATH = os.path.join(os.path.expanduser("~"), ".nuke", "nkgit_settings.json")
@@ -855,6 +857,25 @@ if QtWidgets is not None:
 
     _active_calls = set()
 
+    def _logo_pixmap(size=None):
+        """The nkGit logo as a QPixmap (None if the asset is missing)."""
+        pixmap = QtGui.QPixmap(LOGO_PNG)
+        if pixmap.isNull():
+            return None
+        if size:
+            pixmap = pixmap.scaled(size, size, QtCore.Qt.KeepAspectRatio,
+                                   QtCore.Qt.SmoothTransformation)
+        return pixmap
+
+    class _BaseDialog(QtWidgets.QDialog):
+        """All nkGit dialogs share the logo as their window icon."""
+
+        def __init__(self, parent=None):
+            super().__init__(parent)
+            logo = _logo_pixmap()
+            if logo is not None:
+                self.setWindowIcon(QtGui.QIcon(logo))
+
     class _Async(QtCore.QObject):
         """Run fn() on a worker thread; deliver (result, error) on the main thread."""
         done = QtCore.Signal(object, object)
@@ -875,7 +896,7 @@ if QtWidgets is not None:
             self.done.emit(result, error)
             _active_calls.discard(self)
 
-    class SettingsDialog(QtWidgets.QDialog):
+    class SettingsDialog(_BaseDialog):
         def __init__(self, parent=None):
             super().__init__(parent)
             self.setWindowTitle("nkGit - Auto-Commit Settings")
@@ -921,7 +942,7 @@ if QtWidgets is not None:
             start_timer()
             self.accept()
 
-    class HistoryDialog(QtWidgets.QDialog):
+    class HistoryDialog(_BaseDialog):
         def __init__(self, path, parent=None):
             super().__init__(parent)
             self._path = path
@@ -1028,7 +1049,7 @@ if QtWidgets is not None:
                 QtGui.QDesktopServices.openUrl(
                     QtCore.QUrl.fromLocalFile(os.path.dirname(recovered)))
 
-    class RecoverDialog(QtWidgets.QDialog):
+    class RecoverDialog(_BaseDialog):
         """Lists scripts that are gone from disk but still in Git, and restores them."""
 
         def __init__(self, folder, parent=None):
@@ -1159,7 +1180,7 @@ if QtWidgets is not None:
                 except Exception as exc:
                     QtWidgets.QMessageBox.warning(self, "nkGit", "Could not open it:\n{}".format(exc))
 
-    class AboutDialog(QtWidgets.QDialog):
+    class AboutDialog(_BaseDialog):
         def __init__(self, parent=None):
             super().__init__(parent)
             self._call = None
@@ -1169,6 +1190,12 @@ if QtWidgets is not None:
             title = QtWidgets.QLabel("<span style='font-size:22pt; font-weight:600;'>nkGit</span>")
             version = QtWidgets.QLabel("Version v{}".format(__version__))
             tagline = QtWidgets.QLabel("Git version tracking for Nuke scripts")
+            logo = _logo_pixmap(104)
+            logo_label = None
+            if logo is not None:
+                logo_label = QtWidgets.QLabel()
+                logo_label.setPixmap(logo)
+                logo_label.setFixedSize(104, 104)
             description = QtWidgets.QLabel(ABOUT_DESCRIPTION)
             description.setWordWrap(True)
 
@@ -1200,10 +1227,20 @@ if QtWidgets is not None:
             row.addStretch(1)
             row.addWidget(close_btn)
 
+            heading = QtWidgets.QVBoxLayout()
+            heading.addStretch(1)
+            heading.addWidget(title)
+            heading.addWidget(version)
+            heading.addWidget(tagline)
+            heading.addStretch(1)
+            header = QtWidgets.QHBoxLayout()
+            if logo_label is not None:
+                header.addWidget(logo_label)
+                header.addSpacing(8)
+            header.addLayout(heading, 1)
+
             layout = QtWidgets.QVBoxLayout(self)
-            layout.addWidget(title)
-            layout.addWidget(version)
-            layout.addWidget(tagline)
+            layout.addLayout(header)
             layout.addSpacing(8)
             layout.addWidget(description)
             layout.addSpacing(8)

@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="assets/nkGit_logo.svg" alt="nkGit logo" width="140">
+
 # nkGit
 
 **Automatic Git version tracking for Nuke scripts.**
@@ -26,9 +28,6 @@ Protect your comp against power loss, crashes and corrupted `.nk` files, with no
 - a script you accidentally deleted can be brought back from history.
 
 Artists never need to open a terminal. Everything happens from one **nkGit** menu.
-
-> [!WARNING]
-> The code for **nkGit** was generated using Claude. Please review and test it thoroughly in a non-production environment before relying on it for critical client or studio work.
 
 ## Features
 
@@ -95,6 +94,7 @@ Resulting layout:
     ├── init.py              <- registers the save hook
     ├── menu.py              <- builds the menu, starts the timer
     ├── nkgit_core.py        <- the plugin
+    ├── assets/              <- logo used by the About dialog
     └── README.md
 ```
 
@@ -133,7 +133,7 @@ You can then open the copy straight from the dialog; if your current script has 
 
 **Auto-Commit Settings...** – turn the timer on or off and set the interval in minutes.
 
-**About nkGit...** – shows the plugin version (**v1.0.0**), a short description, and technical info: Nuke and Git versions, plugin folder, settings file, auto-commit state. **Copy Info** puts these details on the clipboard, handy for bug reports.
+**About nkGit...** – shows the logo, the plugin version (**v1.0.0**), a short description, and technical info: Nuke and Git versions, plugin folder, settings file, auto-commit state. **Copy Info** puts these details on the clipboard, handy for bug reports.
 
 ### Commit message format
 
@@ -200,7 +200,7 @@ Changes made from the **Auto-Commit Settings** dialog apply immediately. Restart
 | | |
 |---|---|
 | Language | Python 3 (no third-party dependencies) |
-| UI | PySide6 or PySide2, whichever Nuke provides |
+| UI | PySide6 or PySide2, whichever Nuke provides. The logo is loaded from a PNG so no `QtSvg` module is needed |
 | Nuke API | `addOnScriptSave`, `addOnScriptLoad`, `scriptSave`, `executeInMainThreadWithResult`, `menu` |
 | Git calls | `subprocess` with a clean environment, no console window on Windows, 120 s timeout, stdin closed |
 | Threading | One background thread per commit; a lock serialises Git operations. Qt dialogs receive results through queued signals. |
@@ -237,12 +237,18 @@ The version is defined once, as `__version__` in `nkgit_core.py`, and is shown i
 ## Project structure
 
 ```
-nkGit_installer/
-├── install.bat              Windows one-click installer
-└── nkGit/
-    ├── init.py              Registers save/load hooks (GUI sessions only)
-    ├── menu.py              Builds the menu, starts the auto-commit timer
-    └── nkgit_core.py        Git handling, history, restore, recovery, dialogs
+.
+├── README.md
+├── assets/
+│   └── nkGit_logo.svg           Project logo (used in this README)
+├── install.bat                  Windows one-click installer
+└── nkGit/                       The plugin folder that goes into .nuke
+    ├── init.py                  Registers save/load hooks (GUI sessions only)
+    ├── menu.py                  Builds the menu, starts the auto-commit timer
+    ├── nkgit_core.py            Git handling, history, restore, recovery, dialogs
+    └── assets/
+        ├── nkGit_logo.svg       Logo (vector source)
+        └── nkGit_logo.png       Logo shown in the About dialog and dialog title bars
 ```
 
 ## Contributing
