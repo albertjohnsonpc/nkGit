@@ -22,12 +22,15 @@ Protect your comp against power loss, crashes and corrupted `.nk` files, with no
 
 `.nk` files are plain-text scripts, which makes them a perfect fit for Git. **nkGit** adds a single compact menu to Nuke and quietly builds a full version history of every script you work on:
 
-- every save becomes a commit,
-- an optional timer saves and commits for you while you work,
-- any earlier version can be pulled back safely,
-- a script you accidentally deleted can be brought back from history.
+- Every save becomes a commit,
+- An optional timer saves and commits for you while you work,
+- Any earlier version can be pulled back safely,
+- A script you accidentally deleted can be brought back from history.
 
 Artists never need to open a terminal. Everything happens from one **nkGit** menu.
+
+> [!IMPORTANT]  
+> The code for `nkGit` was generated using `Claude`. Please review and test it thoroughly in a non-production environment before relying on it for critical client or studio work.
 
 ## Features
 
@@ -58,7 +61,7 @@ nkGit loads in GUI sessions only. Terminal / render sessions (`nuke -t`, farm jo
 
 ### Windows (installer)
 
-1. Download and extract the release zip.
+1. Download and extract the [latest release](https://github.com/albertjohnsonpc/nkGit/releases) zip.
 2. Double-click **`install.bat`**.
 3. Restart Nuke.
 
@@ -112,28 +115,28 @@ Just work normally. The first time you save a script, nkGit sets everything up.
 nkGit
 ├── Status: Tracking - last commit 14:32:10
 ├── ─────────────
-├── Commit History...
-├── Recover Deleted Scripts...
+├── Commit History
+├── Recover Deleted Scripts
 ├── Force Commit Now
 ├── ─────────────
-├── Auto-Commit Settings...
+├── Auto-Commit Settings
 ├── ─────────────
-└── About nkGit...
+└── About nkGit
 ```
 
 **Status** – click for details: script path, Git version, repository location, last commit, auto-commit state, and the last error if any.
 
-**Commit History...** – shows every version of the current script. Select one and press **Restore Selected Version...** to save a copy of it to
+**Commit History** – shows every version of the current script. Select one and press **Restore Selected Version...** to save a copy of it to
 `<script folder>/Recovered_NK_Versions/<script>_<hash>_<timestamp>.nk`.
 You can then open the copy straight from the dialog; if your current script has unsaved changes you are asked to save first.
 
-**Recover Deleted Scripts...** – lists scripts that no longer exist on disk but are in Git history. Select one and press **Restore to Script Folder** to get the last saved version back under its original name. Existing files are never overwritten. Use **Browse...** to inspect a different folder.
+**Recover Deleted Scripts** – lists scripts that no longer exist on disk but are in Git history. Select one and press **Restore to Script Folder** to get the last saved version back under its original name. Existing files are never overwritten. Use **Browse...** to inspect a different folder.
 
 **Force Commit Now** – saves the script and commits immediately, and tells you the result.
 
-**Auto-Commit Settings...** – turn the timer on or off and set the interval in minutes.
+**Auto-Commit Settings** – turn the timer on or off and set the interval in minutes.
 
-**About nkGit...** – shows the logo, the plugin version (**v1.0.0**), a short description, and technical info: Nuke and Git versions, plugin folder, settings file, auto-commit state. **Copy Info** puts these details on the clipboard, handy for bug reports.
+**About nkGit** – shows the logo, the plugin version (**v1.0.0**), a short description, and technical info: Nuke and Git versions, plugin folder, settings file, auto-commit state. **Copy Info** puts these details on the clipboard, handy for bug reports.
 
 ### Commit message format
 
@@ -230,10 +233,10 @@ Changes made from the **Auto-Commit Settings** dialog apply immediately. Restart
 
 Details are also printed to Nuke's Script Editor with the prefix `[nkGit]`.
 
-## Versioning
+<!-- ## Versioning
 
 The version is defined once, as `__version__` in `nkgit_core.py`, and is shown in the About dialog and the installer. To release a new version, update it there, in `install.bat` (`VERSION`), and in the version badge above.
-
+-->
 ## Project structure
 
 ```
