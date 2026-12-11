@@ -27,6 +27,9 @@ Protect your comp against power loss, crashes and corrupted `.nk` files, with no
 
 Artists never need to open a terminal. Everything happens from one **nkGit** menu.
 
+> [!WARNING]
+> The code for **nkGit** was generated using Claude. Please review and test it thoroughly in a non-production environment before relying on it for critical client or studio work.
+
 ## Features
 
 | | |
