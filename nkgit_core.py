@@ -35,8 +35,8 @@ except ImportError:
         QtCore = QtGui = QtWidgets = None
 
 __version__ = "1.0.0"
-AUTHOR = ""          # shown in the About dialog when set
-HOMEPAGE_URL = ""    # shown in the About dialog when set (e.g. your GitHub repo)
+AUTHOR = "Albert Johnson"   # shown in the About dialog when set
+HOMEPAGE_URL = ""    # shown in the About dialog when set
 LICENSE_NAME = "MIT"
 ABOUT_DESCRIPTION = (
     "nkGit automatically tracks your Nuke scripts with Git, so a power cut or a corrupted "
