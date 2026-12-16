@@ -1,13 +1,13 @@
 @echo off
 setlocal EnableExtensions
-title nkGit v1.0.0 installer
+title nkGit v1.1.0 installer
 
 set "SRC=%~dp0nkGit"
 set "NUKE_DIR=%USERPROFILE%\.nuke"
 set "DEST=%NUKE_DIR%\nkGit"
 set "INIT=%NUKE_DIR%\init.py"
 set "LINE=nuke.pluginAddPath('./nkGit')"
-set "VERSION=1.0.0"
+set "VERSION=1.1.0"
 
 echo.
 echo ===== nkGit v%VERSION% installer =====

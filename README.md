@@ -7,7 +7,7 @@
 **Automatic Git version tracking for Nuke scripts.**
 Protect your comp against power loss, crashes and corrupted `.nk` files, with no Git knowledge required.
 
-![Version](https://img.shields.io/badge/version-v1.0.0-blue)
+![Version](https://img.shields.io/badge/version-v1.1.0-blue)
 ![Nuke](https://img.shields.io/badge/Nuke-13%2B-yellow)
 ![Python](https://img.shields.io/badge/Python-3-blue)
 ![Git](https://img.shields.io/badge/requires-Git-orange)
@@ -43,7 +43,7 @@ Artists never need to open a terminal. Everything happens from one **nkGit** men
 | **Commit History** | A lightweight dialog listing date/time, type, message and short hash for every version of the current script. |
 | **Safe restore** | Restoring a version writes a *copy* into a `Recovered_NK_Versions` folder inside the script folder. Your working script is never overwritten. |
 | **Recover deleted scripts** | Lists scripts (`comp_v01.nk`, `prep_v01.nk`, ...) that are gone from disk but still in Git history, and restores the last saved version under its original name. |
-| **Force Commit Now** | One click to save and commit immediately. |
+| **Save Now With Message** | Save and commit immediately with your own commit message, e.g. "Final grade before client review". |
 | **Live status** | The menu shows whether the script is tracked, when the last commit happened, or if something is wrong (for example Git is missing). |
 | **Never blocks the UI** | All Git work runs on a background thread. |
 | **Multi-script folders** | Works with many scripts per folder (`comp_v01`, `comp_v02`, `prep_v01`, ...). Only the saved script is committed. |
@@ -115,34 +115,37 @@ Just work normally. The first time you save a script, nkGit sets everything up.
 nkGit
 ├── Status: Tracking - last commit 14:32:10
 ├── ─────────────
-├── Commit History
-├── Recover Deleted Scripts
-├── Force Commit Now
+├── Commit History...
+├── Recover Deleted Scripts...
+├── Save Now With Message...
 ├── ─────────────
-├── Auto-Commit Settings
+├── Auto-Commit Settings...
 ├── ─────────────
-└── About nkGit
+└── About nkGit...
 ```
 
 **Status** – click for details: script path, Git version, repository location, last commit, auto-commit state, and the last error if any.
 
-**Commit History** – shows every version of the current script. Select one and press **Restore Selected Version...** to save a copy of it to
+**Commit History...** – shows every version of the current script. Select one and press **Restore Selected Version...** to save a copy of it to
 `<script folder>/Recovered_NK_Versions/<script>_<hash>_<timestamp>.nk`.
 You can then open the copy straight from the dialog; if your current script has unsaved changes you are asked to save first.
 
-**Recover Deleted Scripts** – lists scripts that no longer exist on disk but are in Git history. Select one and press **Restore to Script Folder** to get the last saved version back under its original name. Existing files are never overwritten. Use **Browse...** to inspect a different folder.
+**Recover Deleted Scripts...** – lists scripts that no longer exist on disk but are in Git history. Select one and press **Restore to Script Folder** to get the last saved version back under its original name. Existing files are never overwritten. Use **Browse...** to inspect a different folder.
 
-**Force Commit Now** – saves the script and commits immediately, and tells you the result.
+**Save Now With Message...** – asks for a short description, then saves the script and commits it immediately with that message. Leave it empty to use a timestamp. You get a confirmation with the commit hash, or a note if nothing has changed since the last commit.
 
-**Auto-Commit Settings** – turn the timer on or off and set the interval in minutes.
+**Auto-Commit Settings...** – turn the timer on or off and set the interval in minutes.
 
-**About nkGit** – shows the logo, the plugin version (**v1.0.0**), a short description, and technical info: Nuke and Git versions, plugin folder, settings file, auto-commit state. **Copy Info** puts these details on the clipboard, handy for bug reports.
+**About nkGit...** – shows the logo, the plugin version (**v1.1.0**), a short description, and technical info: Nuke and Git versions, plugin folder, settings file, auto-commit state. **Copy Info** puts these details on the clipboard, handy for bug reports.
 
 ### Commit message format
 
 | Source | Message |
 |---|---|
-| Manual save / Force Commit | `2026-12-08 14:32:10` |
+| Manual save | `2026-12-08 14:32:10` |
+| Save Now With Message | Your message, e.g. `Final grade before client review` |
+
+In **Commit History**, the *Type* column shows **Save** (timestamp), **Auto** (timer) or **Note** (your own message).
 | Timed auto-commit | `[Auto] 2026-12-08 14:42:10` |
 
 ## How it works

@@ -1,11 +1,12 @@
 """
-nkgit_core - nkGit v1.0.0 for Nuke
+nkgit_core - nkGit v1.1.0 for Nuke
 ====================================
 Automatic Git version tracking for .nk scripts, to protect work against
 sudden power loss and script corruption.
 
 * Commits the .nk file on every save (Ctrl+S / File > Save).
 * Optional timed auto-save + commit (default every 10 minutes).
+* "Save Now With Message": save and commit immediately with your own commit message.
 * Safe restore: old versions are written to a recovery folder inside the
   script folder, the working script is never overwritten.
 * Recover deleted scripts (comp_v01.nk, prep_v01.nk, ...) from Git history.
@@ -34,8 +35,8 @@ except ImportError:
     except ImportError:  # e.g. terminal Nuke
         QtCore = QtGui = QtWidgets = None
 
-__version__ = "1.0.0"
-AUTHOR = "Albert Johnson"   # shown in the About dialog when set
+__version__ = "1.1.0"
+AUTHOR = "Albert Johnson" # shown in the About dialog when set
 HOMEPAGE_URL = ""    # shown in the About dialog when set
 LICENSE_NAME = "MIT"
 ABOUT_DESCRIPTION = (
@@ -263,6 +264,7 @@ def _wait_until_stable(path, timeout=15.0):
 
 _state = {}          # script path -> dict(repo, hash, when, msg, error, sig)
 _next_kind = None    # main-thread only: tags the next onScriptSave ("auto" / "force")
+_next_message = None # main-thread only: custom commit message for the next save
 _warned_missing = False
 
 
@@ -337,7 +339,7 @@ def status_details():
 # Commit / history / restore (worker-thread safe)
 # --------------------------------------------------------------------------
 
-def _commit_script(path, kind, stamp):
+def _commit_script(path, kind, stamp, message=None):
     """Stage + commit one script. Returns dict(status='committed'|'unchanged', ...)."""
     script_dir, name = os.path.dirname(path), os.path.basename(path)
     sig = _file_sig(path)
@@ -359,12 +361,21 @@ def _commit_script(path, kind, stamp):
     if rc != 1:
         raise GitError(_explain(err, "git diff failed"))
 
-    message = "[Auto] {}".format(stamp) if kind == "auto" else stamp
+    message = (message or "").strip() or ("[Auto] {}".format(stamp) if kind == "auto" else stamp)
     _must(["commit", "--quiet", "--no-verify", "--no-gpg-sign", "-m", message, "--"] + paths,
           script_dir, cfg=_identity_cfg(script_dir))
     rc, out, _ = _run_git(["rev-parse", "--short", "HEAD"], script_dir)
     return {"status": "committed", "root": root, "sig": sig, "msg": message,
             "hash": out.strip() if rc == 0 else "?", "when": time.time()}
+
+
+_TIMESTAMP_RE = re.compile(r"^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$")
+
+
+def _commit_type(subject):
+    if subject.startswith("[Auto]"):
+        return "Auto"
+    return "Save" if _TIMESTAMP_RE.match(subject) else "Note"
 
 
 def get_history(path, limit=300):
@@ -387,7 +398,7 @@ def get_history(path, limit=300):
         history.append({
             "hash": full, "short": short, "subject": subject,
             "date": datetime.fromtimestamp(int(epoch)).strftime("%Y-%m-%d %H:%M:%S"),
-            "type": "Auto" if subject.startswith("[Auto]") else "Save",
+            "type": _commit_type(subject),
         })
     return history
 
@@ -525,11 +536,11 @@ def _refresh_menu():
     nuke.executeInMainThread(build_menu)
 
 
-def _schedule_commit(kind):
-    _spawn(_commit_job, kind, _stamp())
+def _schedule_commit(kind, message=None):
+    _spawn(_commit_job, kind, _stamp(), message)
 
 
-def _commit_job(kind, stamp):
+def _commit_job(kind, stamp, message=None):
     global _warned_missing
     path = None
     try:
@@ -540,7 +551,7 @@ def _commit_job(kind, stamp):
             return
         _wait_until_stable(path)
         with _git_lock:
-            result = _commit_script(path, kind, stamp)
+            result = _commit_script(path, kind, stamp, message)
 
         _update_state(path, error=None, sig=result.get("sig"))
         if result.get("root"):
@@ -607,10 +618,11 @@ def refresh_status_async():
 def _on_script_save():
     """onScriptSave runs BEFORE the file is written, so the commit happens on a
     background thread after the save completes. Must never raise (would abort the save)."""
-    global _next_kind
+    global _next_kind, _next_message
     kind, _next_kind = (_next_kind or "save"), None
+    message, _next_message = _next_message, None
     try:
-        _schedule_commit(kind)
+        _schedule_commit(kind, message)
     except Exception:
         _log(traceback.format_exc())
 
@@ -695,7 +707,7 @@ def build_menu():
     menu.addSeparator()
     menu.addCommand("Commit History...", show_history)
     menu.addCommand("Recover Deleted Scripts...", show_recover)
-    menu.addCommand("Force Commit Now", force_commit)
+    menu.addCommand("Save Now With Message...", save_with_message)
     menu.addSeparator()
     menu.addCommand("Auto-Commit Settings...", show_settings)
     menu.addSeparator()
@@ -706,8 +718,19 @@ def show_status():
     nuke.message(status_details())
 
 
-def force_commit():
-    global _next_kind
+def _ask_commit_message():
+    """Ask for a commit message. Returns the text ('' = use a timestamp) or None if cancelled."""
+    if QtWidgets is None:
+        return nuke.getInput("Commit message (leave empty for a timestamp):", "")
+    dialog = SaveMessageDialog(_main_window())
+    if _exec(dialog) != QtWidgets.QDialog.Accepted:
+        return None
+    return dialog.message()
+
+
+def save_with_message():
+    """Save the script right now and commit it with a custom message."""
+    global _next_kind, _next_message
     path = _current_script_path()
     if not path:
         nuke.message("Save the script once first (File > Save As), then nkGit can track it.")
@@ -719,13 +742,16 @@ def force_commit():
     if nuke.executing():
         nuke.message("Nuke is rendering - try again when it has finished.")
         return
-    _next_kind = "force"
+    message = _ask_commit_message()
+    if message is None:
+        return
+    _next_kind, _next_message = "force", message
     try:
-        nuke.scriptSave()
+        nuke.scriptSave()          # fires onScriptSave -> background commit with this message
     except Exception as exc:
         nuke.message("Could not save the script:\n{}".format(exc))
     finally:
-        _next_kind = None
+        _next_kind, _next_message = None, None
 
 
 def about_info(git_version=None):
@@ -1257,3 +1283,36 @@ if QtWidgets is not None:
 
         def _copy(self):
             QtWidgets.QApplication.clipboard().setText(self._details.text())
+
+    class SaveMessageDialog(_BaseDialog):
+        """Small prompt for a custom commit message."""
+
+        def __init__(self, parent=None):
+            super().__init__(parent)
+            self.setWindowTitle("Save Now With Message")
+            self.setMinimumWidth(420)
+
+            label = QtWidgets.QLabel("Describe this version:")
+            self._text = QtWidgets.QPlainTextEdit()
+            self._text.setPlaceholderText("e.g. Final grade before client review")
+            self._text.setFixedHeight(80)
+            hint = QtWidgets.QLabel(
+                "The script is saved and committed right away. "
+                "Leave the message empty to use a timestamp.")
+            hint.setWordWrap(True)
+
+            buttons = QtWidgets.QDialogButtonBox(
+                QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel)
+            buttons.button(QtWidgets.QDialogButtonBox.Ok).setText("Save && Commit")
+            buttons.accepted.connect(self.accept)
+            buttons.rejected.connect(self.reject)
+
+            layout = QtWidgets.QVBoxLayout(self)
+            layout.addWidget(label)
+            layout.addWidget(self._text)
+            layout.addWidget(hint)
+            layout.addWidget(buttons)
+            self._text.setFocus()
+
+        def message(self):
+            return self._text.toPlainText().strip()
