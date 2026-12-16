@@ -1,4 +1,4 @@
-# nkGit v1.0.0 – Git version tracking for Nuke scripts
+# nkGit v1.1.0 – Git version tracking for Nuke scripts
 
 Requires Nuke 13+ (Python 3, PySide2/PySide6) and Git on PATH.
 
@@ -17,7 +17,7 @@ Result:
 .nuke/
   init.py              <- contains the pluginAddPath line
   nkGit/
-    init.py  menu.py  nkgit_core.py  README.md
+    init.py  menu.py  nkgit_core.py  assets/  README.md
 ```
 
 ## Verify
